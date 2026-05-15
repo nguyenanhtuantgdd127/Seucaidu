@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multi-Habit Streak Tracker</title>
+    <style>
+        :root {
+            --primary-color: #2ecc71;
+            --danger-color: #e74c3c;
+            --bg-color: #f5f7fa;
+            --card-bg: #ffffff;
+            --text-color: #2c3e50;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 700px;
+        }
+
+        h1 { text-align: center; margin-bottom: 25px; }
+
+        /* Khung thêm thói quen */
+        .add-habit-box {
+            background: var(--card-bg);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+            display: flex;
+            gap: 10px;
+            margin-bottom: 30px;
+        }
+
+        .add-habit-box input {
+            flex: 1;
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-size: 16px;
+            outline: none;
+        }
+
+        .add-habit-box button {
+            background: #3498db;
+            color: white;
+            border: none;
+            padding: 0 20px;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        /* Thẻ thói quen */
+        .habit-card {
+            background: var(--card-bg);
+            padding: 25px;
+            border-radius: 16px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.05);
+            margin-bottom: 25px;
+            position: relative;
+        }
+
+        .habit-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+
+        .habit-title {
+            font-size: 20px;
+            font-weight: bold;
+            margin: 0;
+        }
+
+        .btn-delete {
+            background: none;
+            border: none;
+            color: var(--danger-color);
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        /* Bảng thống kê con */
+        .stat-row {
+            display: flex;
+            gap: 20px;
+            background: #f8f9fa;
+            padding: 10px 15px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            font-size: 14px;
+        }
+
+        .stat-item span { font-weight: bold; color: var(--primary-color); }
+        .stat-item .burn { color: #f39c12; }
+
+        /* Nút hoàn thành */
+        .btn-check {
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            width: 100%;
+            padding: 12px;
+            font-size: 16px;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-check:disabled {
+            background-color: #bdc3c7;
+            cursor: not-allowed;
+        }
+
+        /* Lưới lịch sử lịch */
+        .history-grid {
+            display: grid;
+            grid-template-columns: repeat(14, 1fr);
+            gap: 6px;
+            margin-top: 15px;
+        }
+
+        .day-cell {
+            aspect-ratio: 1;
+            background-color: #edf2f7;
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 10px;
+            color: #a0aec0;
+        }
+
+        .day-cell.completed {
+            background-color: var(--primary-color);
+            color: white;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>My Habit Hub 🚀</h1>
+
+        <!-- Form thêm thói quen mới -->
+        <div class="add-habit-box">
+            <input type="text" id="new-habit-name" placeholder="Nhập tên thói quen mới (VD: Đọc sách, Học Code...)" />
+            <button onclick="createNewHabit()">Thêm</button>
+        </div>
+
+        <!-- Danh sách các thói quen sẽ hiện ở đây -->
+        <div id="habits-list"></div>
+    </div>
+
+    <script>
+        // Cấu trúc dữ liệu chứa nhiều thói quen
+        let habits = JSON.parse(localStorage.getItem('multi_habit_data')) || [];
+
+        function getTodayString() {
+            const today = new Date();
+            const offset = today.getTimezoneOffset();
+            const localToday = new Date(today.getTime() - (offset * 60 * 1000));
+            return localToday.toISOString().split('T')[0];
+        }
+
+        function createNewHabit() {
+            const input = document.getElementById('new-habit-name');
+            const name = input.value.trim();
+            if (!name) return;
+
+            const newHabit = {
+                id: Date.now(),
+                name: name,
+                history: [],
+                maxStreak: 0
+            };
+
+            habits.push(newHabit);
+            input.value = '';
+            updateUI();
+        }
+
+        function deleteHabit(id) {
+            if (confirm("Bạn có chắc chắn muốn xóa thói quen này không?")) {
+                habits = habits.filter(h => h.id !== id);
+                updateUI();
+            }
+        }
+
+        function checkInHabit(id) {
+            const habit = habits.find(h => h.id === id);
+            const todayStr = getTodayString();
+            if (habit && !habit.history.includes(todayStr)) {
+                habit.history.push(todayStr);
+                updateUI();
+            }
+        }
+
+        function calculateStreaks(habit) {
+            habit.history.sort();
+            const todayStr = getTodayString();
+            let currentStreak = 0;
+
+            let hasToday = habit.history.includes(todayStr);
+            let yesterday = new Date();
+            yesterday.setDate(yesterday.getDate() - 1);
+            let yesterdayStr = yesterday.toISOString().split('T')[0];
+            let hasYesterday = habit.history.includes(yesterdayStr);
+
+            if (hasToday || hasYesterday) {
+                let iterDate = hasToday ? new Date() : yesterday;
+                while (true) {
+                    let iterStr = iterDate.toISOString().split('T')[0];
+                    if (habit.history.includes(iterStr)) {
+                        currentStreak++;
+                        iterDate.setDate(iterDate.getDate() - 1);
+                    } else {
+                        break;
+                    }
+                }
+            }
+
+            // Tính kỷ lục Max Streak
+            let max = 0, streakCount = 0, lastTime = null;
+            habit.history.forEach(dateStr => {
+                const currTime = new Date(dateStr);
+                if (lastTime === null) streakCount = 1;
+                else {
+                    const diffDays = Math.ceil(Math.abs(currTime - lastTime) / (1000 * 60 * 60 * 24));
+                    if (diffDays === 1) streakCount++;
+                    else if (diffDays > 1) streakCount = 1;
+                }
+                if (streakCount > max) max = streakCount;
+                lastTime = currTime;
+            });
+
+            if (currentStreak > habit.maxStreak) habit.maxStreak = currentStreak;
+            if (max > habit.maxStreak) habit.maxStreak = max;
+
+            return { currentStreak, maxStreak: habit.maxStreak };
+        }
+
+        function updateUI() {
+            const listContainer = document.getElementById('habits-list');
+            listContainer.innerHTML = '';
+            const todayStr = getTodayString();
+
+            if (habits.length === 0) {
+                listContainer.innerHTML = `<p style="text-align:center; color:#7f8c8d;">Chưa có thói quen nào. Hãy thêm ở trên nhé!</p>`;
+            }
+
+            habits.forEach(habit => {
+                const { currentStreak, maxStreak } = calculateStreaks(habit);
+                const hasToday = habit.history.includes(todayStr);
+
+                const card = document.createElement('div');
+                card.classList.add('habit-card');
+
+                // Tạo lưới 28 ngày lịch sử nhỏ gọn (14 cột x 2 hàng)
+                let gridHTML = '';
+                for (let i = 27; i >= 0; i--) {
+                    const d = new Date();
+                    d.setDate(d.getDate() - i);
+                    const dStr = d.toISOString().split('T')[0];
+                    const isDone = habit.history.includes(dStr) ? 'completed' : '';
+                    gridHTML += `<div class="day-cell ${isDone}" title="${dStr}">${d.getDate()}</div>`;
+                }
+
+                card.innerHTML = `
+                    <div class="habit-header">
+                        <h2 class="habit-title">${habit.name}</h2>
+                        <button class="btn-delete" onclick="deleteHabit(${habit.id})">Xóa</button>
+                    </div>
+                    <div class="stat-row">
+                        <div class="stat-item">Chuỗi hiện tại: <span class="burn">${currentStreak} ngày</span></div>
+                        <div class="stat-item">Kỷ lục: <span>${maxStreak} ngày</span></div>
+                        <div class="stat-item">Tổng tích lũy: <span>${habit.history.length} ngày</span></div>
+                    </div>
+                    <button class="btn-check" ${hasToday ? 'disabled' : ''} onclick="checkInHabit(${habit.id})">
+                        ${hasToday ? '🎉 Đã hoàn thành hôm nay' : 'Đánh dấu hoàn thành hôm nay'}
+                    </button>
+                    <div style="font-size:12px; margin-top:15px; color:#7f8c8d;">Lịch sử 28 ngày gần nhất:</div>
+                    <div class="history-grid">${gridHTML}</div>
+                `;
+                listContainer.appendChild(card);
+            });
+
+            localStorage.setItem('multi_habit_data', JSON.stringify(habits));
+        }
+
+        // Chạy lần đầu
+        updateUI();
+    </script>
+</body>
+</html>
